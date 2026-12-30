@@ -6,5 +6,5 @@ $target=if ((javac -version 2>&1 | Out-String) -match '1\.8\.') { '-source','8',
 $files=(Get-ChildItem src/main/java -Recurse -Filter *.java).FullName
 javac @target -encoding UTF-8 -cp 'api.jar;mc.jar;lwjgl.jar' -d $out.FullName @files
 if ($LASTEXITCODE) {throw 'Compilation failed'}
-jar cf KillEffects-1.0.0.jar -C $out.FullName . -C src/main/resources .
+jar cf KillEffects-1.1.0.jar -C $out.FullName . -C src/main/resources .
 if ($LASTEXITCODE) {throw 'Packaging failed'}

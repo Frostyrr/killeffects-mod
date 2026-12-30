@@ -15,7 +15,7 @@
 | Java runtime | 8 |
 | Graphics | Legacy OpenGL with support for 4096 × 4096 textures |
 
-1. Get `KillEffects-1.0.0.jar` from [GitHub Releases](https://github.com/Frostyrr/killeffects-mod/releases) if available, or [build it locally](#build-from-source).
+1. Get `KillEffects-1.1.0.jar` from [GitHub Releases](https://github.com/Frostyrr/killeffects-mod/releases) if available, or [build it locally](#build-from-source).
 2. Close Minecraft and place the JAR in your Forge profile’s `mods` folder. For the default Windows profile, use `%APPDATA%\.minecraft\mods`. Remove any older copy of Kill Effects first.
 3. Launch Forge 1.7.10, enter a world and press <kbd>K</kbd>.
 4. Click a card to preview the animation, then click **Equip**. You can try every effect without a kill.
@@ -60,22 +60,17 @@ Settings are saved in `config/killeffects.cfg`. You can adjust duration, scale, 
 
 ## Kill detection
 
-The client checks vanilla death messages and supported English server messages for credit to the local player. It also needs a position recorded for the victim within the last **1.8 seconds**. A nearby death alone never triggers an effect.
+Version 1.1.0 works with chat disabled. It listens for your local Forge melee attack, then watches the exact player entity you attacked most recently. It never reads the kill feed or sends custom packets.
 
-For a player named `Alex`, supported messages include the following.
+- **With a personal kill score**, the mod looks for an increase in your existing score on a `playerKillCount`, `playerKills` or `kills` objective within 2.5 seconds of a swing. The target must also show damage or death. The scoreboard must expose an actual score under your player name.
+- **Without a recognized score**, the target must reach zero health or begin its death animation within 550 ms of a swing. The mod skips this inference if it sees a third player swinging within five blocks of the target.
 
-```text
-Rival was slain by Alex
-Rival was knocked into the void by Alex. FINAL KILL!
-You killed Rival!
-```
-
-The mod suppresses duplicate triggers for the same victim for 1.8 seconds. It clears tracked positions and active effects when you change worlds.
+A player disappearing, teleporting or taking damage alone never triggers playback. Switching targets replaces the previous candidate. The mod suppresses repeated playback on the same entity for 1.8 seconds and clears combat state when the world or local player changes.
 
 > [!NOTE]
-> Servers that hide kills, add rank prefixes, use nicknames or delay announcements can cause missed effects. The last observed position may differ from the death location. Plain-text announcements can also be imitated. The mod sends no custom packets or commands and makes no changes to combat or entities.
+> Minecraft 1.7.10 does not reliably identify the killer in remote death updates. This method estimates melee kills. Assists or environmental deaths can be misattributed. Ranged kills, delayed void deaths and servers that replace death with a teleport or respawn may produce no effect.
 
-If previews work but kills do not trigger an effect, check that an effect is equipped, the switch is **On**, and the server shows a supported message. When reporting an unsupported format, include the exact wording and replace player names with placeholders.
+If **K** opens the browser and previews work, check that an effect is equipped and the switch is **On**. Test a direct melee elimination in a duel. A server that hides both the death signal and kill score cannot reliably support this detector.
 
 ## Build from source
 
@@ -94,7 +89,7 @@ The first build runs [prepare.ps1](prepare.ps1) automatically for a default inst
 ./build.ps1
 ```
 
-The output is `KillEffects-1.0.0.jar` in the repository root. Preparation downloads Forge, SpecialSource and LWJGL 2, then maps the local compile dependencies to Forge’s production SRG names. Only the mod classes and resources go into the release JAR. Keep the mapped Minecraft client and build dependencies local.
+The output is `KillEffects-1.1.0.jar` in the repository root. Preparation downloads Forge, SpecialSource and LWJGL 2, then maps the local compile dependencies to Forge’s production SRG names. Only the mod classes and resources go into the release JAR. Keep the mapped Minecraft client and build dependencies local.
 
 <details>
 <summary>Alternative Gradle build and asset generation</summary>
@@ -115,7 +110,7 @@ After building, run the Windows test suite with JDK 25 and an OpenGL-capable des
 
 - [Logic](tests/Logic.java) checks catalog counts, navigation, search, saved settings, attribution, duplicate suppression and animation cleanup.
 - [Frames](tests/Frames.java) renders 19 timestamps per effect in LWJGL, checks for visible and distinct output and OpenGL errors, and writes `Frames.png`.
-- [Probe](tests/Probe.java) is a separate Forge integration test. It opens the GUI, creates a local test world, simulates a kill message and shuts down the client. Run it only in a disposable game profile. It is excluded from the release JAR and the standalone test runner.
+- [Probe](tests/Probe.java) is a separate Forge integration test. It opens the GUI, creates a local test world, simulates both a direct melee death and a personal score increase without chat and shuts down the client. Run it only in a disposable game profile. It is excluded from the release JAR and the standalone test runner.
 
 The standalone suite and a local Forge test passed on an RTX 5050 Laptop GPU. Public PvP servers, shader combinations and low-end hardware remain untested.
 
@@ -124,7 +119,7 @@ The standalone suite and a local Forge test passed on an RTX 5050 Laptop GPU. Pu
 | Area | Files |
 | --- | --- |
 | Forge initialization and events | [KillEffects](src/main/java/com/killeffects/KillEffects.java), [Client](src/main/java/com/killeffects/Client.java) |
-| Kill messages and active animations | [Attribution](src/main/java/com/killeffects/Attribution.java), [Pool](src/main/java/com/killeffects/Pool.java) |
+| Combat detection and active animations | [Attribution](src/main/java/com/killeffects/Attribution.java), [Pool](src/main/java/com/killeffects/Pool.java) |
 | Effect definitions and timelines | [Catalog](src/main/java/com/killeffects/Catalog.java), [Scenes](src/main/java/com/killeffects/Scenes.java) |
 | Geometry, sprites and animated models | [Canvas](src/main/java/com/killeffects/Canvas.java), [Motifs](src/main/java/com/killeffects/Motifs.java) |
 | Interface and preferences | [Browser](src/main/java/com/killeffects/Browser.java), [Library](src/main/java/com/killeffects/Library.java), [Settings](src/main/java/com/killeffects/Settings.java) |

@@ -37,34 +37,42 @@ class Logic {
     check(Arrays.equals(read.v, s.v) && read.limit() == 2 && read.quality() == 1);
     read.change(9, 1);
     check(read.limit() == 4 && read.v[9] == 77);
-    String[] positive = {
-      "Enemy was slain by Marc",
-      "Enemy was shot by Marc using Bow",
-      "Enemy was knocked into the void by Marc. FINAL KILL!",
-      "You killed Enemy!",
-      "\u00a7cEnemy was killed by \u00a7aMarc."
-    };
-    for (String p : positive) check("Enemy".equals(Attribution.victim(p, "Marc")));
-    String[] negative = {
-      "Enemy died",
-      "Enemy was slain by Marcus",
-      "<Other> You killed Enemy!",
-      "Marc was shot by Enemy",
-      "Enemy was killed by Other",
-      "Enemy fell out of the world",
-      "Marc killed Marc"
-    };
-    for (String p : negative) check(Attribution.victim(p, "Marc") == null);
     Attribution a = new Attribution();
-    a.observe("Enemy", 2, 3, 4, 1000);
-    Attribution.Track target = a.claim("Enemy", 1500);
-    check(target.x == 2 && target.y == 3 && target.z == 4);
-    check(
-        a.claim("Enemy", 1501) == null
-            && a.claim("Enemy", 4100) == null
-            && a.claim("Other", 1000) == null);
-    a.prune(4101);
-    check(a.recent.isEmpty());
+    Object victim = new Object(), other = new Object();
+    int none = Attribution.NO_SCORE;
+    check(a.sample(victim, 100, true, true, false, none) == null);
+    a.attack(victim, 1000, none, false);
+    a.location.position(2, 3, 4);
+    check(a.sample(other, 1050, true, true, false, none) == null);
+    check(a.sample(victim, 1090, true, false, false, none) == null);
+    Attribution.Track target = a.sample(victim, 1180, false, true, false, none);
+    check(target != null && target.x == 2 && target.y == 3 && target.z == 4);
+    check(a.sample(victim, 1200, true, true, false, none) == null);
+    a.attack(victim, 1300, none, false);
+    check(a.pending(1301) == null);
+    a.attack(victim, 4000, none, false);
+    check(a.sample(victim, 4551, true, true, false, none) == null);
+    a.attack(victim, 5000, none, true);
+    check(a.sample(victim, 5100, true, true, false, none) == null);
+    a.attack(victim, 6000, none, false);
+    check(a.sample(victim, 6100, false, true, true, none) == null);
+    a.attack(victim, 7000, none, false);
+    a.attack(other, 7010, none, false);
+    check(a.sample(victim, 7100, true, true, false, none) == null);
+    a.clear();
+    check(a.sample(other, 7200, true, true, false, none) == null);
+    a.attack(victim, 8000, 4, true);
+    check(a.sample(victim, 8150, true, true, true, 4) == null);
+    check(a.sample(victim, 8200, false, false, false, none) == null);
+    check(a.sample(victim, 8600, false, false, false, 5) != null);
+    a.attack(other, 9000, 8, false);
+    check(a.sample(other, 9100, false, false, false, 9) == null);
+    check(a.sample(other, 9150, true, false, false, 9) != null);
+    a.attack(victim, 12000, 3, false);
+    check(a.sample(victim, 12100, true, true, false, 0) == null);
+    check(a.pending(12200) == null);
+    a.attack(victim, 15000, 0, false);
+    check(a.sample(victim, 17501, true, true, false, 1) == null);
     Pool pool = new Pool();
     for (int i = 0; i < 100; i++) pool.add(read, target, i);
     check(pool.size == 4);

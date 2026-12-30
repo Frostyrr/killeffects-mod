@@ -23,20 +23,43 @@ public class Probe {
 
   int frame;
   boolean started;
+  net.minecraft.scoreboard.Score score;
+  long second;
   long ready;
   Browser browser;
+  net.minecraft.client.entity.EntityOtherPlayerMP dummy;
 
   @SubscribeEvent
   public void on(TickEvent.RenderTickEvent e) throws Exception {
     if (e.phase != TickEvent.Phase.END) return;
     Minecraft mc = Minecraft.func_71410_x();
+    if (frame == 62) {
+      if (Client.now() - second > 2200) mc.func_71400_g();
+      return;
+    }
     if (started) {
       if (mc.field_71439_g == null || mc.field_71441_e == null || mc.field_71462_r != null) return;
       Client mod = (Client) KillEffects.proxy;
+      if (frame == 60) {
+        if (Client.now() - second < 200) return;
+        if (mod.pool.size != 1) throw new AssertionError("Hit before score");
+        score.func_96647_c(5);
+        frame = 61;
+        return;
+      }
+      if (frame == 61) {
+        if (Client.now() - second < 550) return;
+        if (mod.pool.size != 2) throw new AssertionError("Score trigger missing");
+        System.out.println("SCORE_PASS");
+        frame = 62;
+        mc.func_71403_a(null);
+        mc.func_147108_a(new GuiMainMenu());
+        return;
+      }
       if (ready == 0) {
         ready = Client.now();
         mod.settings.v[9] = 93;
-        net.minecraft.client.entity.EntityOtherPlayerMP dummy =
+        dummy =
             new net.minecraft.client.entity.EntityOtherPlayerMP(
                 mc.field_71441_e,
                 new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "TestTarget"));
@@ -49,10 +72,16 @@ public class Probe {
         mc.field_71439_g.field_70125_A = 0;
       }
       if (frame == 51 && Client.now() - ready > 1300) {
-        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(
-            new net.minecraftforge.client.event.ClientChatReceivedEvent(
-                new net.minecraft.util.ChatComponentText("TestTarget was slain by PreviewTest")));
-
+        mc.field_71439_g.func_71059_n(dummy);
+        if (mod.tracker.pending(Client.now()) != dummy) throw new AssertionError("No Forge target");
+        dummy.func_70103_a((byte) 2);
+        frame = 53;
+        return;
+      }
+      if (frame == 53 && Client.now() - ready > 1450) {
+        if (mod.pool.size != 0) throw new AssertionError("Hit counted as kill");
+        dummy.func_70103_a((byte) 3);
+        System.out.println("NO_CHAT_DEATH_STATUS");
         frame = 52;
       }
       if (frame == 52 && Client.now() - ready > 3500) {
@@ -121,7 +150,24 @@ public class Probe {
     }
     if (frame == 60) {
       System.out.println("WORLD_PASS");
-      mc.func_71400_g();
+      net.minecraft.scoreboard.Scoreboard board = mc.field_71441_e.func_96441_U();
+      net.minecraft.scoreboard.ScoreObjective objective =
+          board.func_96535_a(
+              "kills", net.minecraft.scoreboard.IScoreObjectiveCriteria.field_96641_b);
+      score = board.func_96529_a(mc.field_71439_g.func_70005_c_(), objective);
+      score.func_96647_c(4);
+      dummy =
+          new net.minecraft.client.entity.EntityOtherPlayerMP(
+              mc.field_71441_e,
+              new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "ScoreTarget"));
+      dummy.func_70107_b(
+          mc.field_71439_g.field_70165_t,
+          mc.field_71439_g.field_70121_D.field_72338_b,
+          mc.field_71439_g.field_70161_v + 3);
+      mc.field_71441_e.func_73027_a(-9024, dummy);
+      second = Client.now();
+      mc.field_71439_g.func_71059_n(dummy);
+      dummy.func_70103_a((byte) 2);
     }
   }
 }

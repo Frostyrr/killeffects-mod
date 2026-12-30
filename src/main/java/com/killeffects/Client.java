@@ -5,6 +5,7 @@ import static org.lwjgl.opengl.GL11.*;
 import cpw.mods.fml.client.registry.ClientRegistry;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import net.minecraft.client.Minecraft;
@@ -12,9 +13,12 @@ import net.minecraft.client.renderer.culling.Frustrum;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.util.*;
+import net.minecraft.scoreboard.Score;
+import net.minecraft.scoreboard.ScoreObjective;
+import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.client.event.*;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import org.lwjgl.input.Keyboard;
 
 public final class Client extends KillEffects.Proxy {
@@ -29,8 +33,11 @@ public final class Client extends KillEffects.Proxy {
   static final String[] SOUNDS = {
     "", "spark", "storm", "ward", "abyss", "cut", "radiance", "rustle", "static", "impact"
   };
-  final java.util.concurrent.ArrayBlockingQueue<IChatComponent> pending =
-      new java.util.concurrent.ArrayBlockingQueue<IChatComponent>(64);
+  private EntityPlayer local;
+  private ScoreObjective objective;
+  private float health;
+  private int hurtTime;
+  private boolean frozen;
 
   static long now() {
     return System.nanoTime() / 1000000L;
@@ -46,61 +53,110 @@ public final class Client extends KillEffects.Proxy {
   @SubscribeEvent
   public void tick(TickEvent.ClientTickEvent e) {
     if (e.phase != TickEvent.Phase.END) return;
-    if (world != mc.field_71441_e) {
+    if (world != mc.field_71441_e || local != mc.field_71439_g) {
       world = mc.field_71441_e;
-      pool.size = 0;
-      tracker.recent.clear();
-      pending.clear();
+      local = mc.field_71439_g;
+      reset();
     }
-    if (world == null || mc.field_71439_g == null) return;
+    if (world == null || local == null) return;
     if (key.func_151468_f() && mc.field_71462_r == null)
       mc.func_147108_a(new Browser(settings, scenes));
-    long time = now();
-    pool.trim(settings.enabled() ? settings.limit() : 0, time);
-    tracker.prune(time);
     if (!settings.enabled()) {
-      pending.clear();
+      reset();
       return;
     }
-    IChatComponent next;
-    while ((next = pending.poll()) != null) attribute(next);
-    for (Object obj : mc.field_71441_e.field_73010_i) {
-      EntityPlayer player = (EntityPlayer) obj;
-      if (player == mc.field_71439_g) continue;
-      tracker.observe(
-          player.func_70005_c_(),
-          player.field_70165_t,
-          player.field_70121_D.field_72338_b,
-          player.field_70161_v,
-          time);
-    }
-  }
-
-  private static String plain(Object arg) {
-    return arg instanceof IChatComponent
-        ? ((IChatComponent) arg).func_150260_c()
-        : String.valueOf(arg);
-  }
-
-  @SubscribeEvent
-  public void chat(ClientChatReceivedEvent event) {
-    pending.offer(event.message);
-  }
-
-  private void attribute(IChatComponent message) {
-    String local = mc.field_71439_g.func_70005_c_(), target = null;
-    if (message instanceof ChatComponentTranslation) {
-      ChatComponentTranslation line = (ChatComponentTranslation) message;
-      String type = line.func_150268_i();
-      if (type.startsWith("chat.type.")) return;
-      Object[] args = line.func_150271_j();
-      if (type.startsWith("death.") && args.length >= 2 && plain(args[1]).equals(local))
-        target = plain(args[0]);
-    }
-    if (target == null) target = Attribution.victim(message.func_150260_c(), local);
     long time = now();
-    Attribution.Track p = tracker.claim(target, time);
-    if (p == null) return;
+    pool.trim(settings.limit(), time);
+    EntityPlayer target = (EntityPlayer) tracker.pending(time);
+    if (target == null) {
+      objective = null;
+      return;
+    }
+    float current = target.func_110143_aJ();
+    boolean dead = current <= 0 || target.field_70725_aQ > 0;
+    boolean damaged = current < health || target.field_70737_aN > hurtTime;
+    health = current;
+    hurtTime = target.field_70737_aN;
+    // Preserve the last combat location if a practice server teleports the loser away.
+    if (!frozen && !target.field_70128_L) {
+      Attribution.Track pos = tracker.location;
+      double dx = pos.x - target.field_70165_t,
+          dy = pos.y - target.field_70121_D.field_72338_b,
+          dz = pos.z - target.field_70161_v;
+      if (dx * dx + dy * dy + dz * dz > 36) frozen = true;
+      else locate(target);
+    }
+    frozen |= dead;
+    Attribution.Track p =
+        tracker.sample(target, time, damaged, dead, rivalSwing(target), killScore(false));
+    if (p != null) play(p, time);
+  }
+
+  private void reset() {
+    tracker.clear();
+    objective = null;
+    pool.size = 0;
+  }
+
+  private void locate(EntityPlayer target) {
+    tracker.location.position(
+        target.field_70165_t, target.field_70121_D.field_72338_b, target.field_70161_v);
+  }
+
+  private boolean rivalSwing(EntityPlayer target) {
+    for (Object obj : mc.field_71441_e.field_73010_i) {
+      if (obj == local || obj == target) continue;
+      EntityPlayer other = (EntityPlayer) obj;
+      if (other.field_82175_bq && other.func_70068_e(target) <= 25) return true;
+    }
+    return false;
+  }
+
+  // Read only existing scores. The normal get-or-create API would mutate the board.
+  private int killScore(boolean select) {
+    if (!select && objective == null) return Attribution.NO_SCORE;
+    java.util.Map scores = mc.field_71441_e.func_96441_U().func_96510_d(local.func_70005_c_());
+    if (select) {
+      objective = null;
+      for (Object key : scores.keySet()) {
+        ScoreObjective candidate = (ScoreObjective) key;
+        String name = candidate.func_96679_b();
+        if ("playerKillCount".equalsIgnoreCase(name) || "playerKills".equalsIgnoreCase(name)) {
+          objective = candidate;
+          break;
+        }
+        if ("kills".equalsIgnoreCase(name)) objective = candidate;
+      }
+    }
+    Score score = objective == null ? null : (Score) scores.get(objective);
+    return score == null ? Attribution.NO_SCORE : score.func_96652_c();
+  }
+
+  @SubscribeEvent(priority = EventPriority.LOWEST)
+  public void attack(AttackEntityEvent event) {
+    if (local == null
+        || event.entityPlayer != local
+        || local != mc.field_71439_g
+        || world != mc.field_71441_e
+        || !settings.enabled()
+        || !(event.target instanceof EntityPlayer)
+        || event.target == local) return;
+    EntityPlayer target = (EntityPlayer) event.target;
+    if (target.field_70128_L || target.func_110143_aJ() <= 0 || target.field_70725_aQ > 0) return;
+    long time = now();
+    boolean fresh = tracker.pending(time) != target;
+    if (fresh) {
+      // A suppressed repeat must not overwrite another player's pending score or location.
+      if (tracker.suppressed(target, time)) return;
+      health = target.func_110143_aJ();
+      hurtTime = target.field_70737_aN;
+      frozen = false;
+    }
+    tracker.attack(target, time, killScore(fresh), rivalSwing(target));
+    if (!frozen) locate(target);
+  }
+
+  private void play(Attribution.Track p, long time) {
     pool.add(settings, p, time);
     if (settings.v[5] == 1)
       mc.field_71439_g.func_85030_a(

@@ -7,7 +7,7 @@ import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 @Mod(
     modid = "killeffects",
     name = "Kill Effects",
-    version = "1.0.0",
+    version = "1.1.0",
     acceptedMinecraftVersions = "[1.7.10]",
     acceptableRemoteVersions = "*")
 public final class KillEffects {

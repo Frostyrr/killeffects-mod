@@ -1,66 +1,75 @@
 package com.killeffects;
 
-import java.util.*;
-import java.util.regex.*;
-
+/** One pending melee target. A repeated click cannot reuse a previous death or score. */
 final class Attribution {
-  static final String NAME = "([a-zA-Z0-9_]{1,16})";
-  static final Pattern PASSIVE =
-      Pattern.compile(
-          "^"
-              + NAME
-              + " (?:was (?:slain|shot|killed|eliminated|blown up|fireballed|pummeled|knocked"
-              + " (?:off a cliff|into the void)|thrown into the void) by|hit the ground too hard"
-              + " whilst trying to escape|was doomed to fall by) "
-              + NAME
-              + "(?: using .+)?[.!]?(?: FINAL KILL!)?$",
-          Pattern.CASE_INSENSITIVE);
-  static final Pattern ACTIVE =
-      Pattern.compile(
-          "^" + NAME + " (?:killed|eliminated|slew) " + NAME + "[.!]?(?: FINAL KILL!)?$",
-          Pattern.CASE_INSENSITIVE);
+  static final int NO_SCORE = Integer.MIN_VALUE;
+  static final long DIRECT_MS = 550, CREDIT_MS = 2500;
 
-  static String victim(String text, String local) {
-    String s = text.replaceAll("(?i)\u00a7[0-9a-fk-or]", "").trim();
-    Matcher m = PASSIVE.matcher(s);
-    if (m.matches() && m.group(2).equalsIgnoreCase(local) && !m.group(1).equalsIgnoreCase(local))
-      return m.group(1);
-    m = ACTIVE.matcher(s);
-    if (m.matches()
-        && (m.group(1).equalsIgnoreCase(local) || m.group(1).equalsIgnoreCase("You"))
-        && !m.group(2).equalsIgnoreCase(local)) return m.group(2);
-    return null;
-  }
-
-  static class Track {
+  static final class Track {
     double x, y, z;
-    long seen, last = -10000;
-  }
 
-  final Map<String, Track> recent = new HashMap<String, Track>();
-
-  void observe(String name, double x, double y, double z, long now) {
-    Track p = recent.get(name);
-    if (p == null) {
-      p = new Track();
-      recent.put(name, p);
+    void position(double x, double y, double z) {
+      this.x = x;
+      this.y = y;
+      this.z = z;
     }
-    p.x = x;
-    p.y = y;
-    p.z = z;
-    p.seen = now;
   }
 
-  Track claim(String name, long now) {
-    if (name == null) return null;
-    Track p = recent.get(name);
-    if (p == null || now - p.seen > 1800 || now - p.last < 1800) return null;
-    p.last = now;
-    return p;
+  final Track location = new Track();
+  private long attack, lastPlay;
+  private Object target, played;
+  private int initialScore;
+  private boolean contested, hurt, death, credited;
+
+  void clear() {
+    target = null;
+    played = null;
   }
 
-  void prune(long now) {
-    Iterator<Track> it = recent.values().iterator();
-    while (it.hasNext()) if (now - it.next().seen > 2500) it.remove();
+  boolean suppressed(Object player, long now) {
+    return player == played && now - lastPlay < 1800;
+  }
+
+  void attack(Object player, long now, int score, boolean rival) {
+    if (player == null || suppressed(player, now)) return;
+    if (player != target || now - attack > window()) {
+      initialScore = score;
+      contested = hurt = death = credited = false;
+    } else if (death) {
+      return;
+    }
+    attack = now;
+    target = player;
+    contested |= rival;
+  }
+
+  private long window() {
+    return initialScore == NO_SCORE ? DIRECT_MS : CREDIT_MS;
+  }
+
+  Object pending(long now) {
+    if (played != null && now - lastPlay >= 1800) played = null;
+    if (target != null && now - attack > window()) target = null;
+    return target;
+  }
+
+  Track sample(Object player, long now, boolean damaged, boolean dead, boolean rival, int score) {
+    if (player == null || player != pending(now)) return null;
+    contested |= rival;
+    hurt |= damaged;
+    death |= dead;
+    if (initialScore != NO_SCORE) {
+      // Never treat a missing scoreboard, a reset, or an unchanged total as a kill.
+      if (score != NO_SCORE && score < initialScore) {
+        target = null;
+        return null;
+      }
+      if (score > initialScore) credited = true;
+      if (!credited || (!death && !hurt)) return null;
+    } else if (!death || contested) return null;
+    played = target;
+    lastPlay = now;
+    target = null;
+    return location;
   }
 }
