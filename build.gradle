@@ -1,0 +1,7 @@
+apply plugin: 'java'
+version = '1.0.0'
+sourceCompatibility = 1.8
+targetCompatibility = 1.8
+// Vanilla and Forge are mapped to production SRG names by prepare.ps1.
+dependencies { compileOnly files('mc.jar','api.jar','lwjgl.jar') }
+compileJava.options.encoding = 'UTF-8'

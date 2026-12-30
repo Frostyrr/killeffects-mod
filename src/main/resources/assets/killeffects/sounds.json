@@ -1,0 +1,56 @@
+{
+  "spark": {
+    "category": "player",
+    "sounds": [
+      "killeffects:spark"
+    ]
+  },
+  "storm": {
+    "category": "player",
+    "sounds": [
+      "killeffects:storm"
+    ]
+  },
+  "ward": {
+    "category": "player",
+    "sounds": [
+      "killeffects:ward"
+    ]
+  },
+  "abyss": {
+    "category": "player",
+    "sounds": [
+      "killeffects:abyss"
+    ]
+  },
+  "cut": {
+    "category": "player",
+    "sounds": [
+      "killeffects:cut"
+    ]
+  },
+  "radiance": {
+    "category": "player",
+    "sounds": [
+      "killeffects:radiance"
+    ]
+  },
+  "rustle": {
+    "category": "player",
+    "sounds": [
+      "killeffects:rustle"
+    ]
+  },
+  "static": {
+    "category": "player",
+    "sounds": [
+      "killeffects:static"
+    ]
+  },
+  "impact": {
+    "category": "player",
+    "sounds": [
+      "killeffects:impact"
+    ]
+  }
+}
